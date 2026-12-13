@@ -100,7 +100,9 @@ type AuthCheck struct {
 type AuthInteraction struct {
 	Signal context.Context
 	Prompt func(map[string]any) (string, error)
-	Notify func(map[string]any) error
+	// PromptContext, when set, is used in place of Prompt by ModelRuntime.Login. The Context it takes is that of the prompt's own request: the host calls it makes (a dialog) end when the login no longer waits for the answer, as the browser callback finished it.
+	PromptContext func(Context, map[string]any) (string, error)
+	Notify        func(map[string]any) error
 }
 type ModelsPublication struct {
 	// Persist preserves omission (nil), deletion (JSON null), and an explicit catalog.

@@ -216,18 +216,21 @@ func (r *ModelRuntime) ListCredentials() ([]CredentialInfo, error) {
 	return graphMethodAsync[[]CredentialInfo](r.object, "listCredentials")
 }
 
-// Login authenticates provider with the auth method of kind ("api_key" or "oauth"), asking the user through interaction (Prompt answers a login prompt, Notify receives a login event), and returns Pi's Credential. The interaction's Signal is not forwarded.
+// Login authenticates provider with the auth method of kind ("api_key" or "oauth"), asking the user through interaction (Prompt answers a login prompt, Notify receives a login event), and returns Pi's Credential. The interaction's Signal is not forwarded; a prompt that needs to end early takes PromptContext.
 func (r *ModelRuntime) Login(provider, kind string, interaction AuthInteraction, options *LoginOptions) (*Credential, error) {
-	if interaction.Prompt == nil {
+	if interaction.Prompt == nil && interaction.PromptContext == nil {
 		return nil, errors.New("Login needs an interaction with a Prompt")
 	}
 	c := r.object.context
-	wire := map[string]any{"prompt": c.callbackID(func(args []json.RawMessage) (any, error) {
+	wire := map[string]any{"prompt": c.ext.graphCallbacks.addContext(func(pc Context, args []json.RawMessage) (any, error) {
 		var prompt map[string]any
 		if len(args) > 0 {
 			if err := json.Unmarshal(args[0], &prompt); err != nil {
 				return nil, err
 			}
+		}
+		if interaction.PromptContext != nil {
+			return interaction.PromptContext(pc, prompt)
 		}
 		return interaction.Prompt(prompt)
 	})}

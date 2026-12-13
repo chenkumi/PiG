@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
@@ -67,7 +68,8 @@ func TestRPCPendingDialogIsPublishedBeforeShutdownCanObserveIt(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	u := newRPCUIContext(func(any) { close(entered); <-release })
+	var once sync.Once
+	u := newRPCUIContext(func(any) { once.Do(func() { close(entered); <-release }) })
 	defer u.Close()
 	done := make(chan struct{})
 	go func() {

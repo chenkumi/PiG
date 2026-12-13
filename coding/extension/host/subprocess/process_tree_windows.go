@@ -77,7 +77,9 @@ func startProcessTreeWithWindowsOps(cmd *exec.Cmd, ops windowsProcessTreeOps) (*
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	// An extension talks over pipes, so it has no use for a console: started from a program without one (a GUI app), a console
+	// program such as node would open a window of its own.
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW
 	cmd.Cancel = tree.Kill
 
 	// Hold launch ownership until the suspended child belongs to the job and is

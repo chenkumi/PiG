@@ -95,18 +95,25 @@ const requestGraphCallback = "sessionGraph.callback"
 // graphCallback is a function of an option: it takes the JSON arguments the host sends and answers the JSON result.
 type graphCallback func(args []json.RawMessage) (any, error)
 
+// graphContextCallback is a graphCallback that also takes the Context of the request that runs it: the host calls made with it end when the host cancels the request (a login prompt another path of the login has answered).
+type graphContextCallback func(ctx Context, args []json.RawMessage) (any, error)
+
 // graphCallbackRegistry names the functions an extension passed to session graph objects. A function stays until the connection ends: the host may run it again on a later reload of the object it was passed to, including after the extension dropped the object.
 type graphCallbackRegistry struct {
 	mu        sync.Mutex
 	next      uint64
-	callbacks map[string]graphCallback
+	callbacks map[string]graphContextCallback
 }
 
 func (r *graphCallbackRegistry) add(callback graphCallback) string {
+	return r.addContext(func(_ Context, args []json.RawMessage) (any, error) { return callback(args) })
+}
+
+func (r *graphCallbackRegistry) addContext(callback graphContextCallback) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.callbacks == nil {
-		r.callbacks = map[string]graphCallback{}
+		r.callbacks = map[string]graphContextCallback{}
 	}
 	r.next++
 	id := "cb" + strconv.FormatUint(r.next, 10)
@@ -122,6 +129,14 @@ func (r *graphCallbackRegistry) remove(id string) {
 }
 
 func (r *graphCallbackRegistry) get(id string) graphCallback {
+	callback := r.getContext(id)
+	if callback == nil {
+		return nil
+	}
+	return func(args []json.RawMessage) (any, error) { return callback(Context{}, args) }
+}
+
+func (r *graphCallbackRegistry) getContext(id string) graphContextCallback {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.callbacks[id]
@@ -136,7 +151,7 @@ func (c Context) callbackID(callback graphCallback) any {
 }
 
 // dispatchGraphCallback runs the function a RequestSessionGraphCallback names.
-func (e *Extension) dispatchGraphCallback(raw json.RawMessage) (any, error) {
+func (e *Extension) dispatchGraphCallback(ctx Context, raw json.RawMessage) (any, error) {
 	var request struct {
 		ID   string            `json:"id"`
 		Args []json.RawMessage `json:"args"`
@@ -144,9 +159,9 @@ func (e *Extension) dispatchGraphCallback(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &request); err != nil {
 		return nil, fmt.Errorf("decode session graph callback: %w", err)
 	}
-	callback := e.graphCallbacks.get(request.ID)
+	callback := e.graphCallbacks.getContext(request.ID)
 	if callback == nil {
 		return nil, fmt.Errorf("unknown session graph callback %s", request.ID)
 	}
-	return callback(request.Args)
+	return callback(ctx, request.Args)
 }

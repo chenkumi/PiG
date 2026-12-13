@@ -1723,7 +1723,7 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		_ = e.conn.respond(id, nil, e.dispatchSetup(ctx, req.Args))
 
 	case requestGraphCallback:
-		result, err := e.dispatchGraphCallback(req.Args)
+		result, err := e.dispatchGraphCallback(ctx, req.Args)
 		_ = e.conn.respond(id, result, err)
 
 	case "command":

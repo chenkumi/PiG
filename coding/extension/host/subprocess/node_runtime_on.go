@@ -16,6 +16,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepack"
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
+	"github.com/Pi-in-Go/PiG/internal/nodespawn"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 )
 
@@ -76,7 +77,9 @@ func ensureNodeRuntime(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s; node was not found on PATH", requirement)
 	}
-	output, err := linkerexec.CommandContext(ctx, nodePath, "--version").CombinedOutput()
+	versionCmd := linkerexec.CommandContext(ctx, nodePath, "--version")
+	nodespawn.HideWindow(versionCmd, nodespawn.Pipe, nodespawn.Pipe, nodespawn.Pipe) // no console window from a program that has none
+	output, err := versionCmd.CombinedOutput()
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr

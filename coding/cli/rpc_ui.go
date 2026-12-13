@@ -84,6 +84,8 @@ const (
 	RPCUIMethodSetWidget     RPCUIMethod = "setWidget"
 	RPCUIMethodSetTitle      RPCUIMethod = "setTitle"
 	RPCUIMethodSetEditorText RPCUIMethod = "set_editor_text"
+	// RPCUIMethodDismiss is pig additive (not in rpc-types.ts): the dialog TargetID is no longer waiting for an answer, because the extension that asked ended it (a login the browser callback finished). Pi writes nothing then.
+	RPCUIMethodDismiss RPCUIMethod = "dismiss"
 )
 
 // rpcUIRequest is the RpcExtensionUIRequest Pi writes (rpc-types.ts). Pi serialises a literal with JSON.stringify, which writes an empty string, an empty array
@@ -98,6 +100,7 @@ type rpcUIRequest struct {
 	Placeholder     *string     `json:"placeholder,omitempty"`
 	Prefill         *string     `json:"prefill,omitempty"`
 	Timeout         *float64    `json:"timeout,omitempty"`
+	TargetID        string      `json:"targetId,omitempty"`
 	NotifyType      string      `json:"notifyType,omitempty"`
 	StatusKey       *string     `json:"statusKey,omitempty"`
 	StatusText      *string     `json:"statusText,omitempty"`
@@ -183,6 +186,7 @@ func (u *rpcUIContext) request(ctx context.Context, request rpcUIRequest, opts e
 		}
 		return response, nil
 	case <-ctx.Done():
+		u.emit(rpcUIRequest{Method: RPCUIMethodDismiss, TargetID: id})
 		return rpcUIResponse{}, ctx.Err()
 	case <-timeout:
 		// rpc-mode.ts:115-120 resolves the dialog's default on timeout: undefined for select and input, false for confirm, the same as a cancelled dialog.

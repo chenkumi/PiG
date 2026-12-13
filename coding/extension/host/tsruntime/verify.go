@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
+	"github.com/Pi-in-Go/PiG/internal/nodespawn"
 )
 
 // probeTimeout bounds the --version start check of a slot runtime. Node's own preflight (node --version) has no bound of its own;
@@ -122,7 +123,9 @@ func (v *Verifier) verify(ctx context.Context, m Manifest, exe *Executable, dige
 func probeVersion(ctx context.Context, executable string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	output, err := linkerexec.CommandContext(ctx, executable, "--version").CombinedOutput()
+	versionCmd := linkerexec.CommandContext(ctx, executable, "--version")
+	nodespawn.HideWindow(versionCmd, nodespawn.Pipe, nodespawn.Pipe, nodespawn.Pipe) // no console window from a program that has none
+	output, err := versionCmd.CombinedOutput()
 	text := strings.TrimSpace(string(output))
 	if err != nil {
 		if text != "" {
