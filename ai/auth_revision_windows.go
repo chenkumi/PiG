@@ -15,6 +15,7 @@ type fileRevision struct {
 	volume                     uint32
 	index, size                uint64
 	modified, changed, created int64
+	Token                      string // the version of a backend other than the file one
 }
 
 // fileBasicInfo is FILE_BASIC_INFO, which carries the change time that

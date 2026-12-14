@@ -2,10 +2,10 @@ package codingagent
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 	"github.com/Pi-in-Go/PiG/internal/text"
 )
@@ -29,7 +29,7 @@ func ReadStoredCredentialEntryAt(providerID, authPath string) json.RawMessage {
 	if err != nil {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := ai.ReadAuthDocument(path)
 	if err != nil {
 		return nil
 	}

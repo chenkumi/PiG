@@ -9,7 +9,10 @@ import (
 )
 
 // fileRevision is the identity authFileRevision reads. It is comparable, so a read that finds the file unchanged allocates nothing; the zero value is "no revision read".
-type fileRevision struct{ dev, ino, size, mtime, ctime int64 }
+type fileRevision struct {
+	dev, ino, size, mtime, ctime int64
+	Token                        string // the version of a backend other than the file one
+}
 
 // authFileRevision identifies one on-disk version of auth.json. Mirrors
 // upstream utils/paths.ts getFileRevision: device, inode, size, and the
@@ -20,5 +23,5 @@ func authFileRevision(path string) (fileRevision, bool) {
 	if err := unix.Stat(path, &st); err != nil {
 		return fileRevision{}, false
 	}
-	return fileRevision{int64(st.Dev), int64(st.Ino), st.Size, st.Mtim.Nano(), st.Ctim.Nano()}, true
+	return fileRevision{dev: int64(st.Dev), ino: int64(st.Ino), size: st.Size, mtime: st.Mtim.Nano(), ctime: st.Ctim.Nano()}, true
 }

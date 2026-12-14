@@ -206,9 +206,10 @@ func (c Credential) sourceUnchanged() bool {
 
 // AuthStorage is the persistent credential store at <agentDir>/auth.json.
 type AuthStorage struct {
-	path string
-	mu   authMutex // cancellable process-local guard around mutations
-	read *authReadState
+	path    string
+	mu      authMutex // cancellable process-local guard around mutations
+	read    *authReadState
+	backend AuthBackend
 }
 
 // NewAuthStorage opens the credential store and materializes a missing auth.json as {} with mode 0600. The parent directory uses mode 0700. Existing bytes and permissions remain unchanged; a failed initial load preserves the last valid snapshot. Instances of the first auth path share that snapshot. A directory that cannot be made is not an error here: AuthStorage.create's constructor ends in reload(), which keeps the last snapshot for every error of the lock that makes the directory (auth-storage.ts:68,99,379-392), so the store opens empty and the first write, which makes the directory again, returns Node's mkdir error.
@@ -221,7 +222,7 @@ func NewAuthStorage(path string) (*AuthStorage, error) {
 	if err != nil {
 		return nil, err
 	}
-	store := &AuthStorage{path: path, read: authReadStateForPath(path)}
+	store := &AuthStorage{path: path, read: authReadStateForPath(path), backend: openAuthBackend(path)}
 	store.reloadInitialSnapshot()
 	return store, nil
 }
@@ -273,7 +274,7 @@ func (a *AuthStorage) credentialIn(ctx context.Context, provider string) (Creden
 var readAuthFile = os.ReadFile
 
 func (a *AuthStorage) loadLocked() (*authStorageData, error) {
-	data, err := readAuthFile(a.path)
+	data, err := a.document().Read()
 	if errors.Is(err, fs.ErrNotExist) {
 		return newAuthStorageData(nil), nil
 	}
@@ -475,7 +476,7 @@ func (a *AuthStorage) writeLocked(creds *authStorageData, lock *pilock.Lock) err
 	}
 	// Pi applies the mode only at creation and rewrites in place: the replacement keeps the mode, a symlink and, on Windows, the DACL, and never leaves a truncated file behind.
 	// pig divergence (D651): replaced through a private temporary file and a rename, in place where that is refused; Pi writes the file in place.
-	if err := writeAuthFile(a.path, data, 0o600); err != nil {
+	if err := a.document().Write(data); err != nil {
 		return nodeerrno.FromPathError(err)
 	}
 	// After the write Pi checks only for a compromise, not the caller's abort (auth-storage.ts:189).

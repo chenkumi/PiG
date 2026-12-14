@@ -15,7 +15,6 @@ import (
 	"io/fs"
 	"maps"
 	"math"
-	"os"
 	"slices"
 	"strconv"
 	"sync"
@@ -299,7 +298,7 @@ func (a *AuthStorage) Modify(ctx context.Context, providerID string, fn func(cur
 		if next == nil {
 			a.read.mu.Lock()
 			a.read.creds = credentials
-			a.read.revision, _ = authFileRevision(a.path)
+			a.read.revision, _ = a.document().Revision()
 			a.read.mu.Unlock()
 			result = current
 			return nil
@@ -511,7 +510,7 @@ func (s *ReadOnlyAuthStorage) load() (*authStorageData, error) {
 	if s.credentials != nil {
 		return s.credentials, nil
 	}
-	data, err := os.ReadFile(s.path)
+	data, err := ReadAuthDocument(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		s.credentials = newAuthStorageData(nil)
 		return s.credentials, nil

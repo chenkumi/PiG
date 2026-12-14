@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Pi-in-Go/PiG/ai"
 	jsjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/atomicfile"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
@@ -201,7 +202,7 @@ func migrateAuthToAuthJSON(agentDir string) ([]string, error) {
 			return nil, fmt.Errorf("migrate credentials to auth.json: %w", err)
 		}
 		// pig divergence (D651): replaced through a private temporary file and a rename, in place where that is refused; Pi writes the file in place.
-		if err := atomicfile.WriteFile(authPath, out, 0o600); err != nil {
+		if err := ai.WriteAuthDocument(authPath, out); err != nil {
 			return nil, fmt.Errorf("migrate credentials to auth.json: %w", err)
 		}
 	}

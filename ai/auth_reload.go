@@ -53,7 +53,7 @@ func (a *AuthStorage) reloadInitialSnapshot() {
 	state := a.read
 	state.mu.Lock()
 	defer state.mu.Unlock()
-	if revision, ok := authFileRevision(a.path); ok && revision == state.revision {
+	if revision, ok := a.document().Revision(); ok && revision == state.revision {
 		return
 	}
 	// Pi's constructor calls reload, which preserves the previous snapshot on lock/read/parse failure.
@@ -62,7 +62,7 @@ func (a *AuthStorage) reloadInitialSnapshot() {
 	if err := a.withFileLock(context.Background(), false, func(_ *pilock.Lock) error {
 		var err error
 		creds, err = a.loadLocked()
-		revision, _ = authFileRevision(a.path)
+		revision, _ = a.document().Revision()
 		return err
 	}); err == nil {
 		state.creds, state.revision = creds, revision
@@ -100,7 +100,7 @@ func (a *AuthStorage) readLatest(ctx context.Context) (*authStorageData, error) 
 func (a *AuthStorage) readLatestFile(ctx context.Context) (*authStorageData, fileRevision, error) {
 	state := a.read
 	// The stat runs before the lock: the read takes effect at its stat, inside its own call window, and concurrent readers do not queue behind each other's syscalls. A stale stat can only start an extra reload.
-	revision, ok := fileRevisionOf(a.path)
+	revision, ok := a.document().Revision()
 	state.mu.Lock()
 	if ok && revision == state.revision {
 		creds := state.creds
@@ -144,7 +144,7 @@ func (a *AuthStorage) reloadFromStorage(ctx context.Context, reload *authFileRel
 		if err := lock.Check(); err != nil {
 			return err
 		}
-		revision, _ := fileRevisionOf(a.path)
+		revision, _ := a.document().Revision()
 		state.mu.Lock()
 		if state.reload == reload {
 			state.creds = creds
