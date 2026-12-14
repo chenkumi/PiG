@@ -15,6 +15,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 )
@@ -523,7 +524,7 @@ func (s *Session) ValidateFork(entryID, position string) error {
 		return err
 	}
 	if in := s.inner.Load(); in.IsPersisted() {
-		if _, err := os.Stat(in.Path()); errors.Is(err, os.ErrNotExist) {
+		if _, err := sessionstore.Get().Stat(in.Path()); errors.Is(err, os.ErrNotExist) {
 			return errors.New("This session has not been saved yet. Send a message before cloning or forking it.")
 		}
 	}
@@ -590,7 +591,7 @@ func (rt *Runtime) Fork(ctx context.Context, entryID string, options *extension.
 		source := forkFrom.inner.Load()
 		storage := newSessionManagerForDir(rt.Services(), source.GetCustomSessionDir())
 		if source.IsPersisted() {
-			if _, err := os.Stat(source.Path()); errors.Is(err, os.ErrNotExist) {
+			if _, err := sessionstore.Get().Stat(source.Path()); errors.Is(err, os.ErrNotExist) {
 				return RuntimeForkResult{}, errors.New("This session has not been saved yet. Send a message before cloning or forking it.")
 			}
 			// Keep the cwd the session runs in; it differs from the header's after "continue in current cwd" (Pi 9063e9d1f0, #12702).
@@ -620,11 +621,11 @@ func (rt *Runtime) ImportFromJsonl(ctx context.Context, input string, cwdOverrid
 	if err != nil {
 		return extension.CancelledResult{}, err
 	}
-	if _, err := os.Stat(path); err != nil {
+	if _, err := statImportSource(path); err != nil {
 		return extension.CancelledResult{}, &SessionImportFileNotFoundError{FilePath: path}
 	}
 	dir := rt.Session().inner.Load().GetSessionDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := sessionstore.Get().MkdirAll(dir, 0o755); err != nil {
 		return extension.CancelledResult{}, err
 	}
 	destination := filepath.Join(dir, filepath.Base(path))
@@ -633,7 +634,7 @@ func (rt *Runtime) ImportFromJsonl(ctx context.Context, input string, cwdOverrid
 		ext := filepath.Ext(destination)
 		name := strings.TrimSuffix(filepath.Base(destination), ext)
 		for suffix := 1; ; suffix++ {
-			if _, err := os.Stat(destination); errors.Is(err, os.ErrNotExist) {
+			if _, err := sessionstore.Get().Stat(destination); errors.Is(err, os.ErrNotExist) {
 				break
 			} else if err != nil {
 				return extension.CancelledResult{}, err
@@ -657,7 +658,7 @@ func (rt *Runtime) ImportFromJsonl(ctx context.Context, input string, cwdOverrid
 	if err := icodingagent.AssertSessionCwdExists(manager, rt.CWD()); err != nil {
 		// The import did not happen; drop the copy so a retry with a cwd override or a fork leaves no stray file (Pi #11060).
 		if !alreadyStored {
-			_ = os.Remove(destination)
+			_ = sessionstore.Get().Remove(destination)
 		}
 		return extension.CancelledResult{}, err
 	}

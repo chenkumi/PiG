@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
@@ -995,25 +996,25 @@ func forEachJSONLLineOffset(r io.Reader, fn func(line []byte, off int64) error) 
 
 // openRecordsLocked returns where the records of entries that are not resident are read: the snapshot, or else the backing file, opened;
 // opened is the file the caller closes. file is nil when there is neither. The caller holds s.mu.
-func (s *Session) openRecordsLocked() (file io.ReaderAt, opened *os.File) {
+func (s *Session) openRecordsLocked() (file io.ReaderAt, opened io.Closer) {
 	if s.snapshot != nil {
 		return s.snapshot, nil
 	}
 	if s.backing == "" {
 		return nil, nil
 	}
-	opened, err := os.Open(s.backing)
+	backing, err := sessionstore.Get().Open(s.backing)
 	if err != nil {
 		return nil, nil
 	}
-	return opened, opened
+	return backing, backing
 }
 
 // recordSource opens where the records of entries that are not resident are read when a read first needs it. The caller holds s.mu.
 type recordSource struct {
 	s      *Session
 	file   io.ReaderAt
-	opened *os.File
+	opened io.Closer
 	tried  bool
 }
 
@@ -1290,7 +1291,7 @@ func (s *Session) indexSearchTexts() {
 		}
 	}
 	var file io.ReaderAt
-	var opened *os.File
+	var opened io.Closer
 	if len(missing) > 0 {
 		file, opened = s.openRecordsLocked()
 	}

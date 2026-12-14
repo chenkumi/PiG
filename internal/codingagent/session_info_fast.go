@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/jsonvalid"
 )
 
@@ -157,7 +158,7 @@ var summaryCache = struct {
 }{m: map[string]*summaryCacheEntry{}}
 
 // summarySample hashes the first and last 4 KiB before off, so a rewritten file that happens to be larger is not mistaken for an append.
-func summarySample(f *os.File, off int64) (uint64, bool) {
+func summarySample(f sessionstore.File, off int64) (uint64, bool) {
 	h := fnv.New64a()
 	var buf [4096]byte
 	for _, at := range [2]int64{0, max(0, off-int64(len(buf)))} {
@@ -171,7 +172,7 @@ func summarySample(f *os.File, off int64) (uint64, bool) {
 }
 
 // summaryCacheCatchUp returns a private copy of the cached fold and the offset to resume scanning from, or nil when nothing valid is cached.
-func summaryCacheCatchUp(f *os.File, path string, st os.FileInfo) (*summaryPartial, int64) {
+func summaryCacheCatchUp(f sessionstore.File, path string, st os.FileInfo) (*summaryPartial, int64) {
 	summaryCache.Lock()
 	e := summaryCache.m[path]
 	summaryCache.Unlock()
@@ -188,7 +189,7 @@ func summaryCacheCatchUp(f *os.File, path string, st os.FileInfo) (*summaryParti
 	return p, e.off
 }
 
-func summaryCachePut(f *os.File, path string, st os.FileInfo, p *summaryPartial, off int64) {
+func summaryCachePut(f sessionstore.File, path string, st os.FileInfo, p *summaryPartial, off int64) {
 	sum, ok := summarySample(f, off)
 	if !ok {
 		return

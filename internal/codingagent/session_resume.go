@@ -29,10 +29,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsonvalid"
 	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
-	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/noderealpath"
 	"github.com/Pi-in-Go/PiG/internal/procpolicy"
@@ -207,7 +207,7 @@ func summarizeSessionFileContext(ctx context.Context, path string) (SessionInfo,
 	if err := ctx.Err(); err != nil {
 		return SessionInfo{}, err
 	}
-	st, err := os.Stat(path)
+	st, err := sessionstore.Get().Stat(path)
 	if err != nil {
 		return SessionInfo{}, err
 	}
@@ -531,7 +531,7 @@ func plainJSONString(raw []byte) (string, bool) {
 }
 
 // scanRange feeds the lines of f in [start,end) into p. A lone carriage return also ends a line, as in Node's readline.
-func (p *summaryPartial) scanRange(ctx context.Context, f *os.File, start, end int64, fast bool, sawName *bool) error {
+func (p *summaryPartial) scanRange(ctx context.Context, f sessionstore.File, start, end int64, fast bool, sawName *bool) error {
 	return forEachJSONLLineContext(ctx, io.NewSectionReader(f, start, end-start), func(line []byte) error {
 		if bytes.IndexByte(line, '\r') < 0 {
 			return p.feed(line, fast, sawName)
@@ -554,7 +554,7 @@ var (
 )
 
 // lineBoundary returns the offset just after the first newline at or after off, or size.
-func lineBoundary(f *os.File, off, size int64) (int64, error) {
+func lineBoundary(f sessionstore.File, off, size int64) (int64, error) {
 	buf := make([]byte, 64<<10)
 	for off < size {
 		n, err := f.ReadAt(buf[:min(int64(len(buf)), size-off)], off)
@@ -573,7 +573,7 @@ func lineBoundary(f *os.File, off, size int64) (int64, error) {
 }
 
 // scanParallel folds [start,end) of f into p, splitting a large range at newlines over workers and merging in file order, so the result equals the serial fold. start must begin a line.
-func scanParallel(ctx context.Context, f *os.File, p *summaryPartial, start, end int64, fast bool, sawName *bool) error {
+func scanParallel(ctx context.Context, f sessionstore.File, p *summaryPartial, start, end int64, fast bool, sawName *bool) error {
 	n := min(parallelScanMaxWorkers, (end-start)/parallelScanChunkBytes)
 	if !fast || end-start < parallelScanMinBytes || n < 2 {
 		return p.scanRange(ctx, f, start, end, fast, sawName)
@@ -630,7 +630,7 @@ func scanParallel(ctx context.Context, f *os.File, p *summaryPartial, start, end
 }
 
 // lastNewlineEnd returns the offset just after the last newline in [lo,size), or lo when there is none.
-func lastNewlineEnd(f *os.File, lo, size int64) int64 {
+func lastNewlineEnd(f sessionstore.File, lo, size int64) int64 {
 	buf := make([]byte, 64<<10)
 	for end := size; end > lo; {
 		start := max(lo, end-int64(len(buf)))
@@ -644,7 +644,7 @@ func lastNewlineEnd(f *os.File, lo, size int64) int64 {
 }
 
 func summarizeSessionFileWith(ctx context.Context, path string, st os.FileInfo, fast bool) (SessionInfo, error) {
-	f, err := os.Open(path)
+	f, err := sessionstore.Get().Open(path)
 	if err != nil {
 		return SessionInfo{}, err
 	}
@@ -778,7 +778,7 @@ func (sm *SessionManager) FindMostRecent() string {
 
 // findMostRecent mirrors upstream `findMostRecentSession`: files in directory order, a stable sort by `mtimeMs` descending (so files with equal mtimes keep directory order), then the first whose bounded header read is a session header for the cwd.
 func (sm *SessionManager) findMostRecent(filterCwd bool) string {
-	files, err := nodefs.ReadDir(sm.sessionDir)
+	files, err := sessionstore.Get().ReadDir(sm.sessionDir)
 	if err != nil {
 		return ""
 	}
@@ -792,7 +792,7 @@ func (sm *SessionManager) findMostRecent(filterCwd bool) string {
 			continue
 		}
 		path := filepath.Join(sm.sessionDir, file.Name())
-		stat, err := os.Stat(path)
+		stat, err := sessionstore.Get().Stat(path)
 		if err != nil {
 			return ""
 		}
@@ -878,7 +878,7 @@ func absCleanDir(p string) string {
 
 // FindByID finds an exact header ID without reading transcript bodies. A custom session directory is filtered by cwd; discovery errors are best-effort.
 func (sm *SessionManager) FindByID(id string) string {
-	files, err := nodefs.ReadDir(sm.sessionDir)
+	files, err := sessionstore.Get().ReadDir(sm.sessionDir)
 	if err != nil {
 		return ""
 	}
@@ -917,7 +917,7 @@ func (err *SessionHeaderScanLimitError) Error() string {
 
 // ReadSessionHeader scans at most Pi's header-discovery bound. Explicit opens may fall back to full loading on a scan-limit error.
 func ReadSessionHeader(path string) (*SessionHeader, error) {
-	file, err := os.Open(path)
+	file, err := sessionstore.Get().Open(path)
 	if err != nil {
 		return nil, nodeerrno.FromPathError(err)
 	}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/rpcclient"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/ecmascript"
 	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
@@ -260,7 +261,7 @@ func ExportFromFile(inputPath, outputPath string) (string, error) {
 // its systemPrompt and tools; nil is upstream exportFromFile (CLI --export),
 // whose session data carries neither. themeName is the export theme (opts.themeName); empty exports with the active theme.
 func ExportFromFileWithTools(inputPath, outputPath string, getToolRenderers func(name string) *extension.ToolRenderers, cwd string, state *AgentState, themeName string) (string, error) {
-	data, err := os.ReadFile(inputPath)
+	data, err := sessionstore.ReadFile(inputPath)
 	if err != nil {
 		return "", fmt.Errorf("read session: %w", err)
 	}

@@ -7,15 +7,14 @@ import (
 	"cmp"
 	"context"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
-	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/procpolicy"
 )
 
@@ -44,7 +43,7 @@ func listSessionsInDirWithOptions(dir string, options SessionListOptions) ([]Ses
 	if err := options.Context.Err(); err != nil {
 		return nil, err
 	}
-	entries, err := nodefs.ReadDir(dir)
+	entries, err := sessionstore.Get().ReadDir(dir)
 	if err != nil {
 		if options.Context.Err() != nil {
 			return nil, options.Context.Err()
@@ -69,7 +68,7 @@ func listSessionsAcrossRootWithOptions(root string, options SessionListOptions) 
 		return nil, err
 	}
 	// Pi lists the projects and their files with readdir and sorts them stably, so sessions that tie keep Node's readdir order.
-	directories, err := nodefs.ReadDir(root)
+	directories, err := sessionstore.Get().ReadDir(root)
 	if err != nil {
 		if options.Context.Err() != nil {
 			return nil, options.Context.Err()
@@ -82,11 +81,11 @@ func listSessionsAcrossRootWithOptions(root string, options SessionListOptions) 
 			return nil, err
 		}
 		path := filepath.Join(root, directory.Name())
-		info, err := os.Stat(path)
+		info, err := sessionstore.Get().Stat(path)
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		entries, err := nodefs.ReadDir(path)
+		entries, err := sessionstore.Get().ReadDir(path)
 		if err != nil {
 			continue
 		}
@@ -103,7 +102,7 @@ func listSessionsAcrossRootWithOptions(root string, options SessionListOptions) 
 			return nil, err
 		}
 		mtimes[file] = math.Inf(-1)
-		if info, err := os.Stat(file); err == nil {
+		if info, err := sessionstore.Get().Stat(file); err == nil {
 			mod := info.ModTime()
 			mtimes[file] = float64(float64(mod.Unix())*1000) + float64(mod.Nanosecond())/1e6
 		}

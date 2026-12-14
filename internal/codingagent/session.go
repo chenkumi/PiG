@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"encoding"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +21,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
@@ -598,22 +601,16 @@ func sessionPersistenceError(err error, operation, path string) error {
 // appendSessionLine appends a single JSONL record, creating the file if it does not exist (a resumed session always already exists), and
 // returns the file offset after the record, -1 when it is unknown.
 func appendSessionLine(path string, raw []byte) (int64, error) {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return -1, sessionPersistenceError(err, "open", path)
-	}
-	defer func() { _ = f.Close() }()
 	line := make([]byte, 0, len(raw)+1)
 	line = append(append(line, raw...), '\n')
-	if _, err := f.Write(line); err != nil {
-		return -1, sessionPersistenceError(err, "write", "")
-	}
-	// The file's size after the write locates the line on every platform; the file position after an O_APPEND write is not specified on all.
-	info, err := f.Stat()
+	size, err := sessionstore.Get().Append(path, line)
 	if err != nil {
-		return -1, nil
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok && pathErr.Op == "write" {
+			return -1, sessionPersistenceError(err, "write", "")
+		}
+		return -1, sessionPersistenceError(err, "open", path)
 	}
-	return info.Size(), nil
+	return size, nil
 }
 
 // writeSessionLines writes header + all entries to the file, replacing its
@@ -650,7 +647,7 @@ func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(
 			return err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|mode, 0o644)
+	f, err := sessionstore.Get().Create(path, mode&os.O_EXCL != 0, 0o644)
 	if err != nil {
 		return sessionPersistenceError(err, "open", path)
 	}
@@ -673,6 +670,9 @@ func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(
 		return err
 	}
 	if err := w.Flush(); err != nil {
+		return sessionPersistenceError(err, "write", "")
+	}
+	if err := f.Close(); err != nil {
 		return sessionPersistenceError(err, "write", "")
 	}
 	return nil

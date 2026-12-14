@@ -16,7 +16,6 @@ package codingagent
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +25,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/tui"
@@ -57,7 +57,7 @@ func forkAndRebuild(sess *Session, agent *agent.Agent, entryID string) error {
 // Ports packages/coding-agent/src/core/agent-session-runtime.ts (fork).
 func (s *Session) CheckSavedForFork() error {
 	if path := s.Path(); path != "" {
-		if _, err := os.Stat(path); err != nil {
+		if _, err := sessionstore.Get().Stat(path); err != nil {
 			return fmt.Errorf("This session has not been saved yet. Send a message before cloning or forking it.")
 		}
 	}

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/nodeurl"
@@ -40,7 +41,7 @@ func (s startupSessionSelection) applyName(name string) (bool, error) {
 		return false, nil
 	}
 	// A --session path that does not exist yet selects a new Session.
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+	if _, err := sessionstore.Get().Stat(path); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
 	session, err := newSessionManagerWithDir(s.runtimeCWD, s.sessionDir).Load(path)
@@ -196,7 +197,7 @@ func resolveStartupSessionSelectionIn(flags Args, launchCWD, sessionDir string) 
 	// Pi SessionManager.open reads the cwd only from an existing file's
 	// header; a new explicit session path keeps the launch cwd. existsSync is
 	// false for any stat failure, so an unreadable path counts as new.
-	if _, err := os.Stat(path); err != nil {
+	if _, err := sessionstore.Get().Stat(path); err != nil {
 		err := selection.checkNewSessionCWD(flags, manager, launchCWD)
 		return selection, err
 	}
@@ -341,7 +342,7 @@ func readSessionCWD(path string) (string, error) {
 	if header != nil {
 		return header.CWD, nil
 	}
-	info, err := os.Stat(path)
+	info, err := sessionstore.Get().Stat(path)
 	if err != nil {
 		return "", err
 	}
@@ -409,7 +410,7 @@ func resolveSessionArgument(manager *codingagent.SessionManager, launchCWD, arg 
 		if err != nil {
 			return resolvedSessionArgument{}, err
 		}
-		if _, err := os.Stat(path); err == nil {
+		if _, err := sessionstore.Get().Stat(path); err == nil {
 			return resolvedSessionArgument{path: path}, nil
 		}
 		return resolvedSessionArgument{}, nil

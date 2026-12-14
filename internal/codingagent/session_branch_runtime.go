@@ -4,7 +4,8 @@ package codingagent
 
 import (
 	"fmt"
-	"os"
+
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 )
 
 // CreateBranchedSession replaces this manager's active log with a new branch while retaining the manager object. A memory-only manager does not acquire a persistence path.
@@ -69,7 +70,7 @@ func (s *Session) SetSessionFile(path string) error {
 	}
 	var next *Session
 	// existsSync is false for any stat failure, which upstream treats as a missing file.
-	if info, statErr := os.Stat(resolved); statErr == nil {
+	if info, statErr := sessionstore.Get().Stat(resolved); statErr == nil {
 		var records []FileEntry
 		var loaded *Session
 		empty := false

@@ -3,9 +3,9 @@ package codingagent
 import (
 	"context"
 	"errors"
-	"os"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 )
 
 // extensionSessionController supplies the Session-owned replacement operations
@@ -125,7 +125,7 @@ func (m *InteractiveMode) switchToForkedSession(ctx context.Context, host resume
 		return result, "", err
 	}
 	if result.Cancelled {
-		_ = os.Remove(fork.Path())
+		_ = sessionstore.Get().Remove(fork.Path())
 		return result, "", nil
 	}
 	return result, "Forked into new session " + fork.ID() + " in " + cwd, nil

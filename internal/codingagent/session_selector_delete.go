@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
@@ -38,6 +39,13 @@ type trashSpawnResult struct {
 
 // deleteSessionFile tries the `trash` command first, then falls back to unlink. As with Pi's spawnSync, trash runs to completion on the calling goroutine without terminal stdio. Unix executable text uses execvp's shell fallback.
 func deleteSessionFile(sessionPath string) sessionDeleteResult {
+	// The trash holds files; another store removes its own document.
+	if store := sessionstore.Get(); store != (sessionstore.OS{}) {
+		if err := store.Remove(sessionPath); err != nil {
+			return sessionDeleteResult{method: sessionDeleteUnlink, error: err.Error()}
+		}
+		return sessionDeleteResult{ok: true, method: sessionDeleteUnlink}
+	}
 	trashArgs := []string{sessionPath}
 	if strings.HasPrefix(sessionPath, "-") {
 		trashArgs = []string{"--", sessionPath}

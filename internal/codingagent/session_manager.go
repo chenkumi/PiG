@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
-	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
@@ -122,10 +122,11 @@ func defaultSessionDir(cwd string) string {
 // MkdirSessionDir creates a session directory and its missing parents with mode 0700, as Pi does when existsSync finds the path absent (`if (!existsSync(dir)) mkdirSync(dir, { recursive: true })`, session-manager.ts:597-602,1018-1020): a path that exists, even a file, is left as it is. A failure is reported as Node's mkdirSync does (`ENOTDIR: not a directory, mkdir '<dir>'`), which Pi lets escape unwrapped from getDefaultSessionDir and from the SessionManager constructor. pig divergence (D132): Pi creates them with the umask
 // default (0755), so every other user of the machine can read the sessions (pi-mono #10770). An existing directory keeps its mode.
 func MkdirSessionDir(dir string) error {
-	if pathExists(dir) {
+	store := sessionstore.Get()
+	if _, err := store.Stat(dir); err == nil {
 		return nil
 	}
-	return nodeerrno.MkdirAll(dir, 0o700)
+	return store.MkdirAll(dir, 0o700)
 }
 
 // GetDefaultSessionDirPath derives storage from the selected agent directory, without consulting another configuration root.
@@ -243,7 +244,7 @@ func loadSessionFile(path string) (*Session, error) {
 		return nil, err
 	}
 	if empty {
-		info, err := os.Stat(path)
+		info, err := sessionstore.Get().Stat(path)
 		if err != nil {
 			return nil, fmt.Errorf("session: open %s: %w", path, err)
 		}
@@ -383,7 +384,7 @@ func (sm *SessionManager) ForkFromFile(sourcePath string, idOption ...string) (*
 	newPath := filepath.Join(sm.sessionDir, fileTimestamp(header.Timestamp)+"_"+header.ID+".jsonl")
 
 	// Pi writes the header with writeFileSync(newSessionFile, ..., { flag: "wx" }) (session-manager.ts forkFrom), so a file that already holds this timestamp and id is an EEXIST error and is left as it is.
-	f, err := os.OpenFile(newPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	f, err := sessionstore.Get().Create(newPath, true, 0o666)
 	if err != nil {
 		return nil, sessionPersistenceError(err, "open", newPath)
 	}
@@ -415,6 +416,9 @@ func (sm *SessionManager) ForkFromFile(sourcePath string, idOption ...string) (*
 	}
 	if err := w.Flush(); err != nil {
 		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, sessionPersistenceError(err, "write", "")
 	}
 
 	loaded, err := loadSessionFile(newPath)

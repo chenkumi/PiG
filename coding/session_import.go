@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
@@ -33,7 +34,7 @@ func (s *Session) ImportFromJsonl(ctx context.Context, inputPath, cwdOverride st
 	if err != nil {
 		return extension.CancelledResult{}, err
 	}
-	if _, err := os.Stat(resolvedPath); err != nil {
+	if _, err := statImportSource(resolvedPath); err != nil {
 		return extension.CancelledResult{}, &icodingagent.SessionImportFileNotFoundError{FilePath: resolvedPath}
 	}
 	manager := newSessionManagerForDir(s.services, s.sessionDir)
@@ -63,7 +64,7 @@ func (s *Session) ImportFromJsonl(ctx context.Context, inputPath, cwdOverride st
 	if err := icodingagent.AssertSessionCwdExists(next, s.services.CWD()); err != nil {
 		// The import did not happen; drop the copy so a retry with a cwd override or a fork leaves no stray file (Pi #11060).
 		if !sourceAlreadyStored {
-			_ = os.Remove(destinationPath)
+			_ = sessionstore.Get().Remove(destinationPath)
 		}
 		return extension.CancelledResult{}, err
 	}
@@ -95,8 +96,26 @@ func importDestination(sessionDir, resolvedPath string) (destinationPath string,
 // pathExists reports what Node's existsSync reports: whether path names
 // something that can be stat'ed.
 func pathExists(path string) bool {
-	_, err := os.Stat(path)
+	_, err := sessionstore.Get().Stat(path)
 	return err == nil
+}
+
+// statImportSource stats the source of an import: a stored session, or a file on disk.
+func statImportSource(path string) (fs.FileInfo, error) {
+	info, err := sessionstore.Get().Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return os.Stat(path)
+	}
+	return info, err
+}
+
+// openImportSource opens what statImportSource stats.
+func openImportSource(path string) (sessionstore.File, error) {
+	file, err := sessionstore.Get().Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return sessionstore.OS{}.Open(path)
+	}
+	return file, err
 }
 
 // copyFileExclusive is copyFileSync(src, dst, COPYFILE_EXCL): dst must not exist, it gets src's permission bits, and a failed copy removes the file it
@@ -110,7 +129,7 @@ func copyFileExclusive(src, dst string) error {
 }
 
 func copyFileExclusiveBytes(src, dst string) error {
-	input, err := os.Open(src)
+	input, err := openImportSource(src)
 	if err != nil {
 		return err
 	}
@@ -119,15 +138,18 @@ func copyFileExclusiveBytes(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	output, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	output, err := sessionstore.Get().Create(dst, true, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
 	_, copyErr := io.Copy(output, input)
-	modeErr := output.Chmod(info.Mode().Perm())
+	var modeErr error
+	if onDisk, ok := output.(interface{ Chmod(fs.FileMode) error }); ok {
+		modeErr = onDisk.Chmod(info.Mode().Perm())
+	}
 	err = errors.Join(copyErr, modeErr, output.Close())
 	if err != nil {
-		if cleanupErr := os.Remove(dst); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+		if cleanupErr := sessionstore.Get().Remove(dst); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
 			return errors.Join(err, cleanupErr)
 		}
 	}

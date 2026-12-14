@@ -18,6 +18,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
 	"github.com/Pi-in-Go/PiG/internal/jsonvalid"
@@ -105,10 +106,11 @@ func truthySessionLine(line []byte) bool {
 func readSessionFileEntries(path string) ([]FileEntry, bool, error) {
 	// loadEntriesFromFile returns no entries unless existsSync(path), which is false for any stat failure (a missing
 	// file, or a parent that is a file); a path that exists but cannot be opened fails.
-	if _, err := os.Stat(path); err != nil {
+	store := sessionstore.Get()
+	if _, err := store.Stat(path); err != nil {
 		return []FileEntry{}, false, nil
 	}
-	file, err := os.Open(path)
+	file, err := store.Open(path)
 	if err != nil {
 		return nil, false, nodeerrno.FromPathError(err)
 	}
@@ -148,10 +150,10 @@ func EnsureSessionDir(dir string) error {
 	if dir == "" {
 		return nil
 	}
-	if _, err := os.Stat(dir); err == nil {
+	if _, err := sessionstore.Get().Stat(dir); err == nil {
 		return nil
 	}
-	return nodeerrno.MkdirAll(dir, 0o755)
+	return sessionstore.Get().MkdirAll(dir, 0o755)
 }
 
 // Open opens an explicit session file, with an optional effective working-directory override.
@@ -168,7 +170,7 @@ func (sm *SessionManager) Open(path string, cwdOverride ...string) (*Session, er
 	}
 	if empty {
 		// _setSessionFile: a path existsSync rejects, for any stat failure, starts a new Session there.
-		info, statErr := os.Stat(resolved)
+		info, statErr := sessionstore.Get().Stat(resolved)
 		if statErr == nil && info.Size() > 0 {
 			// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
 			return nil, fmt.Errorf("Session file is not a valid pig session: %s", resolved)
@@ -329,7 +331,8 @@ func streamSessionFile(path string) (*Session, error) {
 // streamSessionFileBatched is streamSessionFile, preparing lines as batching says. The zero lineBatching is defaultLineBatching, taken at the
 // runtime default width when the file holds more than one batch.
 func streamSessionFileBatched(path string, batching lineBatching) (*Session, error) {
-	info, err := os.Stat(path)
+	store := sessionstore.Get()
+	info, err := store.Stat(path)
 	if err != nil {
 		return nil, errNoSessionRecords
 	}
@@ -340,7 +343,7 @@ func streamSessionFileBatched(path string, batching lineBatching) (*Session, err
 		}
 		batching = defaultLineBatching()
 	}
-	file, err := os.Open(path)
+	file, err := store.Open(path)
 	if err != nil {
 		return nil, nodeerrno.FromPathError(err)
 	}
@@ -348,7 +351,12 @@ func streamSessionFileBatched(path string, batching lineBatching) (*Session, err
 	// The lines are read from the snapshot when it is a clone, and copied into it as they are read otherwise, so the snapshot holds the bytes
 	// the index locates. A load that can make no snapshot indexes nothing: loadPersistedSession reads the whole file instead.
 	var source io.Reader
-	snapshot, cloned := cloneSessionSnapshot(file, path)
+	// Only a file on disk can be cloned.
+	var snapshot *sessionSnapshot
+	var cloned bool
+	if onDisk, ok := file.(*os.File); ok {
+		snapshot, cloned = cloneSessionSnapshot(onDisk, path)
+	}
 	var copier *snapshotCopier
 	if cloned {
 		source = io.NewSectionReader(snapshot, 0, snapshot.size)

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 
 	"golang.org/x/term"
@@ -1739,7 +1740,7 @@ func getResumeArgs(sessionManager resumeCommandSession) []string {
 		return nil
 	}
 	//perf:ok cold session-switch/exit resume check, matching Pi getResumeArgs fs.existsSync(sessionFile); never runs on render or input hot paths
-	if _, err := os.Stat(sessionManager.sessionFile); err != nil {
+	if _, err := sessionstore.Get().Stat(sessionManager.sessionFile); err != nil {
 		return nil
 	}
 	program := sessionManager.programName

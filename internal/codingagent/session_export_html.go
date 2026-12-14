@@ -15,6 +15,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/export"
 	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
@@ -53,7 +54,7 @@ func ExportSessionToHTML(sessionFile, outputPath string, getToolRenderers func(n
 	if sessionFile == "" {
 		return "", errors.New("Cannot export in-memory session to HTML")
 	}
-	if _, err := os.Stat(sessionFile); err != nil {
+	if _, err := sessionstore.Get().Stat(sessionFile); err != nil {
 		return "", errors.New("Nothing to export yet - start a conversation first")
 	}
 	outputPath, err := normalizeSettingsPath(outputPath)
@@ -76,7 +77,7 @@ func ExportFileToHTML(inputPath, outputPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(resolved); err != nil {
+	if _, err := sessionstore.Get().Stat(resolved); err != nil {
 		return "", fmt.Errorf("File not found: %s", resolved)
 	}
 	cwd, err := os.Getwd()
@@ -87,7 +88,7 @@ func ExportFileToHTML(inputPath, outputPath string) (string, error) {
 	if _, err := NewSessionManager(cwd).Open(resolved); err != nil {
 		return "", err
 	}
-	raw, err := os.ReadFile(resolved)
+	raw, err := sessionstore.ReadFile(resolved)
 	if err != nil {
 		return "", nodeerrno.FromPathError(err)
 	}

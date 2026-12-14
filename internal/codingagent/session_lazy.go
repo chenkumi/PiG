@@ -7,12 +7,12 @@ import (
 	"hash/maphash"
 	"io"
 	"math"
-	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/coding/sessionstore"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
 )
@@ -60,7 +60,7 @@ func (f *fileRecords) ReadRecords(ats []sessionentry.RecordAt, out []json.RawMes
 	if f.snapshot != nil {
 		return readRecordsAt(f.snapshot, ats, out)
 	}
-	file, err := os.Open(f.path)
+	file, err := sessionstore.Get().Open(f.path)
 	if err != nil {
 		return -1, err
 	}
