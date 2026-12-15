@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,12 @@ func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, r
 		if request.Cwd == "" {
 			options.CWD = shared.Session().CWD()
 		}
+	}
+	// pig local patch (docs/pig-patches.md): a child does not trust a project the parent does not. Pi's createAgentSession trusts by default, so
+	// a project the user never approved had its settings, skills and extensions loaded into every child, which the parent had refused.
+	if request.SettingsManager == nil {
+		trusted := parent.SettingsManager().IsProjectTrusted() && withinFolder(options.CWD, parent.CWD())
+		options.ProjectTrusted = &trusted
 	}
 	depth := request.Depth
 	if depth <= 0 {
@@ -407,4 +414,10 @@ func (c *childSession) RefreshContext() { c.session.RefreshContext() }
 // SessionManagerObject is AgentSession.sessionManager: the log the session appends to.
 func (c *childSession) SessionManagerObject() subprocess.SessionGraphObject {
 	return icodingagent.NewGraphSessionManagerOf(c.session.SessionManager())
+}
+
+// withinFolder reports whether dir is root or a folder below it: the trust of a project covers its subfolders and nothing else.
+func withinFolder(dir, root string) bool {
+	rel, err := filepath.Rel(root, dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
