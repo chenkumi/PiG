@@ -2204,6 +2204,13 @@ func ResolveDefaultAgentDir() (string, error) {
 		}
 		return filepath.Join(home, ".pi", "agent"), nil
 	}
+	if UseMpgoDirs() {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("locate home directory: %w", err)
+		}
+		return filepath.Join(home, ".mpgo", "agent"), nil
+	}
 	root, err := configroot.Resolve()
 	if err != nil {
 		return "", err

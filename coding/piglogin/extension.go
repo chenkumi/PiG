@@ -142,6 +142,16 @@ func runAgentDir() (string, error) {
 		}
 		return filepath.Join(home, ".pi", "agent"), nil
 	}
+	if os.Getenv("PIG_USE_PI_DIRS") == "2" {
+		if dir := os.Getenv("MPGO_CODING_AGENT_DIR"); dir != "" {
+			return configroot.ExpandTilde(dir), nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("locate home directory: %w", err)
+		}
+		return filepath.Join(home, ".mpgo", "agent"), nil
+	}
 	if dir := os.Getenv("PIG_CODING_AGENT_DIR"); dir != "" {
 		return configroot.ExpandTilde(dir), nil
 	}

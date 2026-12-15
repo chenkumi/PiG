@@ -1840,6 +1840,8 @@ func resolveSessionDir(flagValue string, sm *codingagent.SettingsManager) (strin
 	envName := codingagent.ENV_SESSION_DIR
 	if codingagent.UsePiDirs() {
 		envName = "PI_CODING_AGENT_SESSION_DIR"
+	} else if codingagent.UseMpgoDirs() {
+		envName = "MPGO_CODING_AGENT_SESSION_DIR"
 	}
 	if envValue := os.Getenv(envName); envValue != "" {
 		return codingagent.ExpandTildePath(envValue), nil

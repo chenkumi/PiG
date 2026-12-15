@@ -5,14 +5,16 @@ import { isAbsolute, join, parse, sep } from "node:path";
 
 // pig divergence (D2): sharing Pi state requires the host's explicit opt-in.
 const usePiDirs = process.env.PIG_USE_PI_DIRS === "1";
-export const CONFIG_DIR_NAME = usePiDirs ? ".pi" : ".pig";
+// pig additive (local patch): PIG_USE_PI_DIRS=2 selects ~/.mpgo/agent and .mpgo.
+const useMpgoDirs = process.env.PIG_USE_PI_DIRS === "2";
+export const CONFIG_DIR_NAME = usePiDirs ? ".pi" : useMpgoDirs ? ".mpgo" : ".pig";
 // pig divergence (D2): imported Pi classes use the host's separate config tree.
 export const APP_NAME = "pig";
 export function getSessionsDir() {
   return join(getAgentDir(), "sessions");
 }
 export function getBinDir() { return join(getAgentDir(), "bin"); }
-export const ENV_AGENT_DIR = usePiDirs ? "PI_CODING_AGENT_DIR" : "PIG_CODING_AGENT_DIR";
+export const ENV_AGENT_DIR = usePiDirs ? "PI_CODING_AGENT_DIR" : useMpgoDirs ? "MPGO_CODING_AGENT_DIR" : "PIG_CODING_AGENT_DIR";
 
 // internal/codingagent/paths.go ExpandTildePath.
 function expandTildePath(path) {
@@ -63,5 +65,6 @@ export function getAgentDir() {
   const envDir = process.env[ENV_AGENT_DIR];
   if (envDir) return expandTildePath(envDir);
   if (usePiDirs) return join(homedir(), ".pi", "agent");
+  if (useMpgoDirs) return join(homedir(), ".mpgo", "agent");
   return join(getConfigRoot(), "agent");
 }

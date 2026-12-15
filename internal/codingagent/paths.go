@@ -33,10 +33,19 @@ func UsePiDirs() bool {
 	return os.Getenv("PIG_USE_PI_DIRS") == "1"
 }
 
+// UseMpgoDirs reports whether PIG_USE_PI_DIRS=2 selected the MyPiGo folders: ~/.mpgo/agent and .mpgo in a project.
+// pig additive (local patch): a third set of directories next to PiG's own and Pi's.
+func UseMpgoDirs() bool {
+	return os.Getenv("PIG_USE_PI_DIRS") == "2"
+}
+
 // ConfigDirName returns the selected per-project configuration directory name.
 func ConfigDirName() string {
 	if UsePiDirs() {
 		return ".pi"
+	}
+	if UseMpgoDirs() {
+		return ".mpgo"
 	}
 	return CONFIG_DIR_NAME
 }
@@ -74,6 +83,9 @@ func AgentDirEnvName() string {
 func agentDirEnvName() string {
 	if UsePiDirs() {
 		return "PI_CODING_AGENT_DIR"
+	}
+	if UseMpgoDirs() {
+		return "MPGO_CODING_AGENT_DIR"
 	}
 	return ENV_AGENT_DIR
 }
