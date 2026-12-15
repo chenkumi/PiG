@@ -90,7 +90,7 @@ func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, r
 	// pig local patch (docs/pig-patches.md): a child does not trust a project the parent does not. Pi's createAgentSession trusts by default, so
 	// a project the user never approved had its settings, skills and extensions loaded into every child, which the parent had refused.
 	if request.SettingsManager == nil {
-		trusted := parent.SettingsManager().IsProjectTrusted() && withinFolder(options.CWD, parent.CWD())
+		trusted := childProjectTrusted(parent, options.CWD)
 		options.ProjectTrusted = &trusted
 	}
 	depth := request.Depth
@@ -420,4 +420,14 @@ func (c *childSession) SessionManagerObject() subprocess.SessionGraphObject {
 func withinFolder(dir, root string) bool {
 	rel, err := filepath.Rel(root, dir)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// childProjectTrusted decides whether a child session trusts the project of cwd. Inside the parent's folder it shares the parent's
+// decision. Elsewhere only a folder the user trusted before counts: no record, or a refusal, is not trust.
+func childProjectTrusted(parent *coding.AgentSessionServices, cwd string) bool {
+	if withinFolder(cwd, parent.CWD()) {
+		return parent.SettingsManager().IsProjectTrusted()
+	}
+	saved, err := icodingagent.NewProjectTrustStore(parent.AgentDir()).Get(cwd)
+	return err == nil && saved != nil && *saved
 }
